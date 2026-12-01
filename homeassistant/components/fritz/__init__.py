@@ -34,9 +34,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> None:
     """Set up fritzboxtools from config entry."""
     LOGGER.debug("Setting up FRITZ!Box Tools component")
+
+    if entry.data.get(CONF_SSL) is None:
+        LOGGER.info("Set missing ssl option to config entry %s", entry.title)
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_SSL: DEFAULT_SSL}
+        )
 
     avm_wrapper = AvmWrapper(
         hass=hass,
@@ -45,7 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> boo
         port=entry.data[CONF_PORT],
         username=entry.data[CONF_USERNAME],
         password=entry.data[CONF_PASSWORD],
-        use_tls=entry.data.get(CONF_SSL, DEFAULT_SSL),
+        use_tls=entry.data[CONF_SSL],
         device_discovery_enabled=entry.options.get(
             CONF_FEATURE_DEVICE_TRACKING, DEFAULT_CONF_FEATURE_DEVICE_TRACKING
         ),
@@ -79,10 +85,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> boo
     # Load the other platforms like switch
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    return True
 
-
-async def async_unload_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> None:
     """Unload FRITZ!Box Tools config entry."""
     avm_wrapper = entry.runtime_data
 
@@ -96,4 +100,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: FritzConfigEntry) -> bo
     if not bool(fritz_data.tracked):
         hass.data.pop(FRITZ_DATA_KEY)
 
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)

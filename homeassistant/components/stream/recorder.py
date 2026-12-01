@@ -68,13 +68,15 @@ class RecorderOutput(StreamOutput):
         os.makedirs(os.path.dirname(self.video_path), exist_ok=True)
 
         pts_adjuster: dict[str, int | None] = {"video": None, "audio": None}
+        last_dts: dict[str, int] = {}
         output: av.container.OutputContainer | None = None
         output_v = None
         output_a = None
 
         last_stream_id = -1
-        # The running duration of processed segments. Note that this is in av.time_base
-        # units which seem to be defined inversely to how stream time_bases are defined
+        # The end of the recording's presentation so far. Note that this is in
+        # av.time_base units which seem to be defined inversely to how stream
+        # time_bases are defined
         running_duration = 0
 
         last_sequence = -math.inf
@@ -149,12 +151,25 @@ class RecorderOutput(StreamOutput):
                     continue
                 packet.pts += pts_adjuster[packet.stream.type]  # type: ignore[operator]
                 packet.dts += pts_adjuster[packet.stream.type]  # type: ignore[operator]
+                # The mp4 muxer aborts the recording on non monotonic dts
+                if (
+                    prev_dts := last_dts.get(packet.stream.type)
+                ) is not None and packet.dts <= prev_dts:
+                    continue
+                last_dts[packet.stream.type] = packet.dts
+                # With B-frames the last frame in decode order does not end last
+                running_duration = max(
+                    running_duration,
+                    math.ceil(
+                        av.time_base
+                        * (packet.pts + (packet.duration or 0))
+                        * packet.time_base
+                    ),
+                )
                 stream = output_v if packet.stream.type == "video" else output_a
                 assert stream
                 packet.stream = stream
                 output.mux(packet)
-
-            running_duration += source.duration - source.start_time
 
             source.close()
 

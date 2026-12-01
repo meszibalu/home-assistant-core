@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, call
 from pysmartthings import Attribute, Capability, Command, Status
 from pysmartthings.models import HealthStatus
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.climate import (
@@ -61,8 +62,6 @@ from . import (
     trigger_update,
 )
 
-from tests.common import MockConfigEntry
-
 
 async def test_all_entities(
     hass: HomeAssistant,
@@ -75,6 +74,26 @@ async def test_all_entities(
     await setup_integration(hass, mock_config_entry)
 
     snapshot_smartthings_entities(hass, entity_registry, snapshot, Platform.CLIMATE)
+
+
+@pytest.mark.parametrize("device_fixture", ["da_ac_rac_000001"])
+async def test_ac_without_drlc_status(
+    hass: HomeAssistant,
+    devices: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test an AC with the drlc capability but without a drlc status is added."""
+    set_attribute_value(
+        devices,
+        Capability.DEMAND_RESPONSE_LOAD_CONTROL,
+        Attribute.DEMAND_RESPONSE_LOAD_CONTROL_STATUS,
+        None,
+    )
+    await setup_integration(hass, mock_config_entry)
+
+    state = hass.states.get("climate.theater_ac_office_granit")
+    assert state
+    assert not any(attribute.startswith("drlc_") for attribute in state.attributes)
 
 
 @pytest.mark.parametrize("device_fixture", ["da_ac_rac_000001"])
